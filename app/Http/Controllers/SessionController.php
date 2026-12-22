@@ -72,13 +72,7 @@ class SessionController extends Controller
         $myName = session('username_' . $code);
         $myRole = $this->resolveRole($session, $myName);
 
-        $lgConfig = [
-            'url' => config('services.langraph.url'),
-            'key' => config('services.langraph.key'),
-            'agent_id' => config('services.langraph.agent_id'),
-        ];
-
-        return view('pair.room', compact('session', 'myRole', 'myName', 'lgConfig'));
+        return view('pair.room', compact('session', 'myRole', 'myName'));
     }
 
     public function swap(string $code)
@@ -236,25 +230,6 @@ class SessionController extends Controller
         }
     }
 
-
-    /**
-     * Guarda el thread_id de LangGraph en la BD para que ambos
-     * dispositivos compartan el mismo hilo de conversación.
-     */
-    public function saveThread(Request $request, string $code)
-    {
-        $request->validate(['thread_id' => ['required', 'string', 'max:100']]);
-
-        $code = strtoupper($code);
-        $session = PairSession::where('code', $code)->firstOrFail();
-
-        // Solo guardar si todavía no tiene uno (el primero que llega gana)
-        if (!$session->thread_id) {
-            $session->update(['thread_id' => $request->input('thread_id')]);
-        }
-
-        return response()->json(['thread_id' => $session->thread_id]);
-    }
 
     /**
      * Persiste el historial de mensajes del chat en la BD.

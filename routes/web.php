@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AgentController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ChallengeController;
 use App\Http\Controllers\GradeController;
@@ -46,7 +47,8 @@ Route::middleware('auth')->group(function () {
     // Polling & chat
     Route::get('/room/{code}/poll', [SessionController::class , 'poll'])->name('pair.poll');
     Route::get('/room/{code}/cursors', [SessionController::class , 'pollCursors'])->name('pair.cursors');
-    Route::post('/room/{code}/thread', [SessionController::class , 'saveThread'])->name('pair.thread');
+    Route::post('/room/{code}/agent/message', [AgentController::class, 'message'])->middleware('throttle:30,1')->name('pair.agent.message');
+    Route::get('/room/{code}/agent/state', [AgentController::class, 'state'])->name('pair.agent.state');
     Route::post('/room/{code}/chat', [SessionController::class , 'saveChat'])->name('pair.chat.save');
     Route::post('/room/{code}/participant-chat', [SessionController::class , 'saveParticipantChat'])->name('pair.participant-chat.save');
     Route::get('/room/{code}/chat', [SessionController::class , 'loadChat'])->name('pair.chat.load');
@@ -57,14 +59,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/grades/store', [GradeController::class, 'store'])->name('grades.store');
     Route::post('/grades/{id}/sync', [GradeController::class, 'sync'])->name('grades.sync');
     Route::post('/grades/sync-all/{courseId}', [GradeController::class, 'syncAll'])->name('grades.syncAll');
-});
-
-Route::get('/seed-mvvm-secret-123', function () {
-    \Illuminate\Support\Facades\Artisan::call('db:seed', [
-        '--class' => 'Database\\Seeders\\MvvmCourseSeeder',
-        '--force' => true
-    ]);
-    return '¡Seeder de MVVM ejecutado con exito en produccion!';
 });
 
 Route::get('/lang/{locale}', function (string $locale) {

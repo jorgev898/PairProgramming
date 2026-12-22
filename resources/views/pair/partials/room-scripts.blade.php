@@ -26,12 +26,6 @@
         readyToRun: @json(__('Ready to run code...'))
     };
 
-    /* ── LangGraph Config ── */
-    const LG_URL = '{{ $lgConfig["url"] }}';
-    const LG_KEY = '{{ $lgConfig["key"] }}';
-    const LG_AGENT = '{{ $lgConfig["agent_id"] }}';
-    const LG_HEADERS = { 'Content-Type': 'application/json', 'X-Api-Key': LG_KEY, 'X-Auth-Scheme': 'langsmith-api-key' };
-
     /* ── Identity ── */
     const EMBEDDED_NAME = @json($myName);
     const ROOM_CODE = @json($session->code);
@@ -50,7 +44,6 @@
     };
     let editor = null;
     let saveTimeout = null;
-    let threadId = null;
     let chatOpen = false;
     let unread = 0;
     let isSending = false;
@@ -297,7 +290,6 @@
         }
 
         // Thread sync
-        if (s.thread_id && !threadId) threadId = s.thread_id;
 
         // Chat sync
         if (Array.isArray(s.chat_history) && s.chat_history.length > chatHistory.length) {
@@ -377,17 +369,11 @@
         catch (e) { console.error('[chat persist]', e); }
     }
 
-    async function persistThread(tid) {
-        try { await fetch('/room/' + ROOM_CODE + '/thread', { method: 'POST', headers: APP_HEADERS, body: JSON.stringify({ thread_id: tid }) }); }
-        catch (e) { console.warn('[thread persist]', e); }
-    }
-
     async function initChat() {
         try {
             const res = await fetch('/room/' + ROOM_CODE + '/chat');
             if (!res.ok) return;
             const data = await res.json();
-            if (data.thread_id) threadId = data.thread_id;
             if (Array.isArray(data.history) && data.history.length > 0) {
                 chatHistory = data.history;
                 hideEmpty();
@@ -397,16 +383,6 @@
         } catch (e) { console.error('[initChat]', e); }
     }
     initChat();
-
-    async function getOrCreateThread() {
-        if (threadId) return threadId;
-        const res = await fetch(LG_URL + '/threads', { method: 'POST', headers: LG_HEADERS, body: JSON.stringify({}) });
-        if (!res.ok) throw new Error('Could not create thread: ' + res.status);
-        const data = await res.json();
-        threadId = data.thread_id;
-        persistThread(threadId);
-        return threadId;
-    }
 
     async function sendMessage() {
         const input = document.getElementById('chat-input');
@@ -426,10 +402,9 @@
         let bubbleEl = null, botText = '';
 
         try {
-            const tid = await getOrCreateThread();
-            const res = await fetch(`${LG_URL}/threads/${tid}/runs/stream`, {
-                method: 'POST', headers: LG_HEADERS,
-                body: JSON.stringify({ assistant_id: LG_AGENT, input: { messages: [{ type: 'human', content: text }] }, stream_mode: 'messages' })
+            const res = await fetch('/room/' + ROOM_CODE + '/agent/message', {
+                method: 'POST', headers: { ...APP_HEADERS, 'Accept': 'application/json' },
+                body: JSON.stringify({ text })
             });
 
             if (!res.ok) {
@@ -467,7 +442,7 @@
 
             if (!botText) {
                 removeTyping(typingId);
-                botText = await fallbackSync(tid);
+                botText = await fallbackSync();
                 if (!bubbleEl) bubbleEl = appendMessageDOM('bot', 'Android Kotlin Tutor', '');
                 bubbleEl.innerHTML = formatMarkdown(botText);
                 scrollToBottom();
@@ -490,12 +465,12 @@
         }
     }
 
-    async function fallbackSync(tid) {
+    async function fallbackSync() {
         try {
-            const res = await fetch(`${LG_URL}/threads/${tid}/state`, { headers: LG_HEADERS });
+            const res = await fetch('/room/' + ROOM_CODE + '/agent/state', { headers: { 'Accept': 'application/json' } });
             if (!res.ok) return '(no response)';
             const data = await res.json();
-            const msgs = data?.values?.messages ?? data?.messages ?? [];
+            const msgs = data?.messages ?? [];
             for (let i = msgs.length - 1; i >= 0; i--) {
                 if (msgs[i].type === 'ai' || msgs[i].type === 'AIMessage') return extractFromMessage(msgs[i]) || '(empty response)';
             }
